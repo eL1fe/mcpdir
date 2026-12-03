@@ -45,6 +45,7 @@ export interface SyncOptions {
   concurrency?: number;
   limit?: number; // Limit servers per source (for testing)
   validateNew?: boolean; // Auto-validate new servers
+  maxRefresh?: number; // Max known servers refreshed per run because of a new version
 }
 
 export interface SyncResult {
@@ -323,6 +324,7 @@ export async function syncServers(options: SyncOptions = {}): Promise<SyncResult
     concurrency = 5,
     limit: serverLimit,
     validateNew = false,
+    maxRefresh = 1000,
   } = options;
 
   const result: SyncResult = {
@@ -373,6 +375,8 @@ export async function syncServers(options: SyncOptions = {}): Promise<SyncResult
       contentHash: servers.contentHash,
       hasReadme: sql<boolean>`readme_content IS NOT NULL`,
       tools: servers.tools,
+      latestVersion: servers.latestVersion,
+      validationStatus: servers.validationStatus,
     })
     .from(servers);
   const existingByUrl = new Map(existingServers.map((s) => [s.sourceUrl, s]));
@@ -392,6 +396,9 @@ export async function syncServers(options: SyncOptions = {}): Promise<SyncResult
   // Filter what needs processing
   const toProcess: MergedServer[] = [];
 
+  // Refresh queue: real version bumps first, then servers that never had a version stored
+  const versionBumps: MergedServer[] = [];
+  const versionFills: MergedServer[] = [];
   for (const server of merged) {
     result.checked++;
 
@@ -410,17 +417,29 @@ export async function syncServers(options: SyncOptions = {}): Promise<SyncResult
         continue;
       }
     } else if (!forceRefresh && existing) {
-      // For incremental sync, check if any source data changed
-      // Simple heuristic: skip if we've seen this URL before
-      // Full content hash comparison would be more accurate
-      result.skipped++;
+      // Incremental sync: refresh a known server only when a source reports a new version
+      if (!server.version || server.version === existing.latestVersion) {
+        result.skipped++;
+        continue;
+      }
+      (existing.latestVersion ? versionBumps : versionFills).push(server);
       continue;
     }
 
     toProcess.push(server);
   }
 
-  console.log(`Need to process: ${toProcess.length} servers (${result.skipped} skipped)\n`);
+  // Each refresh costs GitHub API calls, so a large backlog drains over several runs
+  const refreshQueue = [...versionBumps, ...versionFills];
+  const refreshNow = refreshQueue.slice(0, maxRefresh);
+  const refreshDeferred = refreshQueue.length - refreshNow.length;
+  toProcess.push(...refreshNow);
+  result.skipped += refreshDeferred;
+
+  console.log(
+    `Need to process: ${toProcess.length} servers (${refreshNow.length} refreshed for a new version, ` +
+      `${refreshDeferred} deferred to later runs, ${result.skipped} skipped)\n`
+  );
 
   if (toProcess.length === 0) {
     console.log("No updates needed!");
@@ -606,7 +625,8 @@ export async function syncServers(options: SyncOptions = {}): Promise<SyncResult
           target: servers.sourceUrl,
           set: {
             name: serverName,
-            description,
+            // Keep the stored (possibly AI-enhanced) description unless AI ran again
+            description: aiData ? description : sql`coalesce(${servers.description}, ${description})`,
             readmeContent,
             // Only update AI-extracted fields if we have new AI data
             ...(aiData && {

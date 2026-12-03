@@ -12,6 +12,7 @@ function parseArgs(): {
   retryAIFailed: boolean;
   validateNew: boolean;
   limit?: number;
+  maxRefresh?: number;
 } {
   const args = process.argv.slice(2);
 
@@ -43,7 +44,11 @@ function parseArgs(): {
   const retryAIFailed = process.env.RETRY_AI_FAILED === "true" || args.includes("--retry-ai");
   const validateNew = args.includes("--validate");
 
-  return { sources, skipAI, forceRefresh, retryAIFailed, validateNew, limit };
+  // Parse --max-refresh=N (known servers refreshed per run because of a new version)
+  const maxRefreshArg = args.find((a) => a.startsWith("--max-refresh="))?.split("=")[1] ?? process.env.MAX_REFRESH;
+  const maxRefresh = maxRefreshArg ? parseInt(maxRefreshArg, 10) : undefined;
+
+  return { sources, skipAI, forceRefresh, retryAIFailed, validateNew, limit, maxRefresh };
 }
 
 function formatSourceStats(result: SyncResult): void {
@@ -62,7 +67,7 @@ function formatSourceStats(result: SyncResult): void {
 
 async function main() {
   const startTime = Date.now();
-  const { sources, skipAI, forceRefresh, retryAIFailed, validateNew, limit } = parseArgs();
+  const { sources, skipAI, forceRefresh, retryAIFailed, validateNew, limit, maxRefresh } = parseArgs();
 
   console.log("╔═══════════════════════════════════════════╗");
   console.log("║       MCP Hub - Multi-Source Sync         ║");
@@ -102,6 +107,7 @@ async function main() {
     retryAIFailed,
     validateNew,
     limit,
+    maxRefresh,
     concurrency: 5,
   });
 

@@ -50,7 +50,8 @@ export class McpRegistrySource extends SyncSource {
         ? `${MCP_REGISTRY_URL}?cursor=${encodeURIComponent(cursor)}`
         : MCP_REGISTRY_URL;
 
-      const response = await fetch(url);
+      // A stalled registry response otherwise hangs the whole sync
+      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
       if (!response.ok) {
         throw new Error(`Registry API error: ${response.status}`);
       }
