@@ -87,7 +87,7 @@ export function normalizeGitHubUrl(url: string): string | null {
   url = url.replace(/^git@github\.com:/, "https://github.com/");
 
   // Extract owner/repo
-  const match = url.match(/github\.com[\/:]([^\/]+)\/([^\/\.\#]+)/);
+  const match = url.match(/github\.com[\/:]([^\/]+)\/([^\/?#]+)/);
   if (!match) return null;
 
   const owner = match[1].toLowerCase();
