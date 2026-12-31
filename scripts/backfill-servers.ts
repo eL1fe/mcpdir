@@ -3,6 +3,7 @@ import { config } from "dotenv";
 import { db } from "../src/lib/db";
 import { servers } from "../src/lib/db/schema";
 import { eq, isNull, sql, or, and } from "drizzle-orm";
+import { parseGitHubUrl } from "./lib/readme-processor";
 import { parseServerWithAI } from "./lib/ai-parser";
 
 config({ path: ".env.local" });
@@ -83,12 +84,6 @@ async function fetchGitHubReadme(owner: string, repo: string): Promise<string | 
   }
 
   return null;
-}
-
-function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
-  const match = url.match(/github\.com\/([^\/]+)\/([^\/\.\#\?]+)/);
-  if (!match) return null;
-  return { owner: match[1], repo: match[2] };
 }
 
 async function backfillServers(options: BackfillOptions) {

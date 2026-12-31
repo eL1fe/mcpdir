@@ -85,7 +85,7 @@ export function parseGitHubUrl(
   // Handle various GitHub URL formats
   const patterns = [
     /github\.com\/([^\/]+)\/([^\/\?#]+)/,
-    /github\.com:([^\/]+)\/([^\.]+)/,
+    /github\.com:([^\/]+)\/([^\/?#]+)/,
   ];
 
   for (const pattern of patterns) {
